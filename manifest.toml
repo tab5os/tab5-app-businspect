@@ -1,13 +1,19 @@
 # Bus Inspector (tab5os.md "Built-in apps"): an I2C scanner for each bus, a
 # UART / RS-485 monitor and a GPIO toggler for every port pin, keyboard first.
+# M8: a USB tab (the hub tree, descriptors, a live transfer log and pcap capture).
 id          = "com.tab5os.businspect"
 name        = "Bus Inspector"
 version     = "1.0.0"
 entry       = "main.lua"
 memory_mb   = 2
 permissions = ["i2c:porta", "i2c:sys", "i2c:kbd", "uart:bus", "uart:debug", "uart:porta", "rs485",
-               "gpio:porta", "gpio:bus", "gpio:ext", "gpio:stamp"]
+               "gpio:porta", "gpio:bus", "gpio:ext", "gpio:stamp",
+               "usb.host", "usb.raw"]    # M8: the USB tab (usb.raw only for a capture: developer mode, asked each run)
 
 [[commands]]
 id    = "selfcheck"
 title = "Bus Inspector: self-check"
+
+[[commands]]
+id    = "selfcheck_usb"
+title = "Bus Inspector: USB tab self-check"
