@@ -9,6 +9,7 @@
 local ui    = require "tb.ui"
 local i2c   = require "tb.i2c"
 local gpio  = require "tb.gpio"
+local adc   = require "tb.adc"
 local uart  = require "tb.uart"
 local rs485 = require "tb.rs485"
 local timer = require "tb.timer"
@@ -301,6 +302,21 @@ end
 
 function activate(i)
   local sec = SECTIONS[cur]
+  if sec.kind == "i2c" then
+    local lines = scans[sec.bus]
+    local item = lines and lines[i]
+    local addr = item and tonumber(item:match("^0x(%x+)"), 16)
+    if not addr then return end
+    local ok, dev = pcall(i2c.open, sec.bus, addr)
+    if not ok or not dev then status("Open 0x" .. string.format("%02x", addr) .. " failed: " .. err_text(dev)); return end
+    local raw, err = dev:writeread({ 0x00 }, 16)
+    dev:close()
+    if not raw then status(string.format("0x%02x reg read: %s", addr, tostring(err))); return end
+    local hex = {}
+    for k, b in ipairs(raw) do hex[k] = string.format("%02X", b) end
+    ui.dialog(string.format("i2c.%s 0x%02x (regs 0x00-0x0F)", sec.bus, addr), table.concat(hex, " "), { "OK" })
+    return
+  end
   if sec.kind == "usb" then
     if usbv.mode == "tree" and usbv.rows[i] then
       usbv.mode, usbv.desc = "desc", usbv.rows[i]
@@ -335,30 +351,45 @@ local function scan()
   status(string.format("%d device%s at %s", #list, #list == 1 and "" or "s", os.date("%H:%M:%S")))
 end
 
-win:on_key("s", scan)
-win:on_key("o", function()
+win:command{ id = "scan", title = "Scan I2C bus", keys = "s", fn = scan }
+win:command{ id = "open", title = "Open / close UART, RS-485 or USB capture", keys = "o", fn = function()
   local sec = SECTIONS[cur]
   if sec.kind == "usblog" then
     if cap.h and cap.h:stats().running then cap_stop() else
-      if cap.h then cap.h:close() cap.h = nil end
+      if cap.h then cap.h:close(); cap.h = nil end
       cap_start()
     end
     W.out:set_items(#cap.lines > 0 and cap.lines or { cap.h and "Capturing..." or "Not capturing" })
     return
   end
   if sec.kind ~= "uart" and sec.kind ~= "rs485" then return end
-  if mon and mon.sec == sec then mon_close() show(cur) else mon_open(sec) show(cur) end
-end)
-win:on_key("b", function()
+  if mon and mon.sec == sec then mon_close(); show(cur) else mon_open(sec); show(cur) end
+end }
+win:command{ id = "baud", title = "Cycle UART / RS-485 baud rate", keys = "b", fn = function()
   baud_i = baud_i % #BAUDS + 1
   local sec = SECTIONS[cur]
   if mon and mon.sec == sec then mon_open(sec) end
   show(cur)
-end)
-win:on_key("r", function()
+end }
+win:command{ id = "refresh", title = "Refresh GPIO / USB", keys = "r", fn = function()
   if SECTIONS[cur].kind == "gpio" then W.out:set_items(pin_lines()) elseif SECTIONS[cur].kind == "usb" then usb_refresh() end
-end)
-win:on_key("w", function() if SECTIONS[cur].kind == "usblog" then cap_save() end end)
+end }
+win:command{ id = "adc", title = "Read ADC on selected GPIO pin", keys = "a", fn = function()
+  if SECTIONS[cur].kind ~= "gpio" then return end
+  local p = pin_list[W.out:selected() or 0]
+  if not p then return end
+  if not p.adc then status(p.name .. " has no ADC"); return end
+  local mv, raw = adc.read(p.name, 16)
+  status(mv and string.format("%s ADC: %d mV (raw %d)", p.name, mv, raw) or ("ADC: " .. tostring(raw)))
+end }
+win:command{ id = "release", title = "Release all open GPIO pins", keys = "x", fn = function()
+  for name in pairs(pins) do set_pin_mode(name, nil) end
+  if SECTIONS[cur].kind == "gpio" then W.out:set_items(pin_lines()) end
+  status("Released all GPIO pins")
+end }
+win:command{ id = "save", title = "Save USB pcap capture", keys = "w", fn = function()
+  if SECTIONS[cur].kind == "usblog" then cap_save() end
+end }
 
 show(1)
 timer.every(500, function()
