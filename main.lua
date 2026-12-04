@@ -17,7 +17,7 @@ local rs485 = require "tb.rs485"
 local timer = require "tb.timer"
 local fs    = require "tb.fs"
 local apps  = require "tb.apps"
-local check = require "selfcheck"
+local check = require "tb.selfcheck"
 local usb   = require "tb.usb"
 
 -- `side`: the sidebar label (short), `title`: the pane heading.
@@ -58,22 +58,22 @@ local win = ui.window{
     ui.column{ grow = 1,
       ui.row{
         ui.text{ "", id = "title", style = "title", grow = 1 },
-        ui.text{ "Ctrl+Up/Down: bus", id = "navhint", style = "small", hidden = true },
+        ui.text{ "", id = "navhint", style = "small", hidden = true },
       },
       ui.text{ "", id = "help", style = "dim", wrap = true },
       ui.list{ items = {}, id = "out", grow = 1, on_activate = function(w, i, item) activate(i) end },
       ui.text{ "", id = "detail", style = "mono", hidden = true },
-      ui.field{ placeholder = "Type a line, Enter sends it", id = "send", hidden = true,
+      ui.field{ placeholder = "Send line...", id = "send", hidden = true,
                 on_submit = function(w, text) send(text) w:set_text("") end },
       ui.row{ id = "btns",
-        ui.button{ "Scan", id = "b_scan", hint = "S", on_press = function() scan() end },
-        ui.button{ "Open monitor", id = "b_open", hint = "O", on_press = function() toggle_open() end },
+        ui.button{ ui.icon.search .. "  Scan", id = "b_scan", hint = "S", on_press = function() scan() end },
+        ui.button{ ui.icon.terminal .. "  Monitor", id = "b_open", hint = "O", on_press = function() toggle_open() end },
         ui.button{ "Baud 115200", id = "b_baud", hint = "B", on_press = function() next_baud() end },
-        ui.button{ "Refresh", id = "b_refresh", hint = "R", on_press = function() refresh() end },
-        ui.button{ "Read ADC", id = "b_adc", hint = "A", on_press = function() read_adc() end },
-        ui.button{ "Release all", id = "b_release", hint = "X", on_press = function() release_all() end },
-        ui.button{ "Save pcap", id = "b_save", hint = "Ctrl+S", on_press = function() save() end },
-        ui.button{ "Show in Files", id = "b_reveal", on_press = function() reveal() end },
+        ui.button{ ui.icon.refresh, id = "b_refresh", hint = "R", on_press = function() refresh() end },
+        ui.button{ ui.icon.gauge .. "  ADC", id = "b_adc", hint = "A", on_press = function() read_adc() end },
+        ui.button{ ui.icon.power .. "  Release", id = "b_release", hint = "X", on_press = function() release_all() end },
+        ui.button{ ui.icon.save .. "  pcap", id = "b_save", hint = "Ctrl+S", on_press = function() save() end },
+        ui.button{ ui.icon.folder, id = "b_reveal", on_press = function() reveal() end },
       },
       ui.text{ "", id = "status", style = "small" },
     },
@@ -277,12 +277,12 @@ local function usb_refresh()
     lines, usbv.rows = usb_tree_lines()
     W.out:set_items(#lines > 0 and lines or { "Nothing on USB-A; plug a device in" })
     set_detail(nil)
-    W.help:set_text(#lines > 0 and "Enter shows the descriptors." or "Devices show up here when plugged in.")
+    W.help:set_text(#lines > 0 and "" or "No devices connected")
   else
     local lines, hex = usb_desc_lines(usbv.desc)
     W.out:set_items(lines)
     set_detail(hex)
-    W.help:set_text("Enter goes back to the list.")
+    W.help:set_text("")
   end
 end
 
@@ -317,7 +317,7 @@ local function cap_items()
   if #cap.lines > 0 then return cap.lines end
   if cap_running() then return { "Waiting for USB traffic..." } end
   if cap.h then return { "No transfers captured" } end
-  return { "Press O to start a capture" }
+  return { "Not capturing" }
 end
 
 local function cap_start(kb, snap)
@@ -415,7 +415,7 @@ end
 -- The rows for an I2C bus; while there are none, the list's empty text says why.
 local function i2c_items(sec)
   local sc = scans[sec.bus]
-  W.out:set_empty(not sc and "Press S to scan the bus" or "No device answered")
+  W.out:set_empty(not sc and "Not scanned" or "No device answered")
   return sc and sc.lines or {}
 end
 
@@ -428,12 +428,12 @@ function show(i, keep_status)
   set_detail(nil)
   W.out:set_empty("")
   if sec.kind == "i2c" then
-    W.help:set_text(sec.bus == "porta" and "Scans 0x08-0x77. Enter on an address reads its registers."
+    W.help:set_text(sec.bus == "porta" and "I2C 0x08–0x77"
                     or "Scans free addresses; system devices are skipped.")
     W.out:set_items(i2c_items(sec))
     buttons{ "b_scan" }
   elseif sec.kind == "gpio" then
-    W.help:set_text("Enter cycles a pin: in, pull-up, out low, out high, off.")
+    W.help:set_text("GPIO: in / pull-up / out low / out high / off")
     pins_refresh(true)
     W.b_adc:set_text(compact and "ADC" or "Read ADC")
     W.b_release:set_text(compact and "Release" or "Release all")
@@ -460,7 +460,7 @@ function show(i, keep_status)
     W.help:set_text(sec.kind == "rs485" and "Half duplex. Termination is the DIP switch by the connector."
                     or "Received lines; the ones you send start with >.")
     W.out:set_items(open_here and (#mon.lines > 0 and mon.lines or { "Listening..." })
-                    or { "Press O to open the monitor" })
+                    or { "Monitor closed" })
     W.b_open:set_text(compact and (open_here and "Close" or "Open") or (open_here and "Close monitor" or "Open monitor"))
     W.b_baud:set_text(compact and tostring(BAUDS[baud_i]) or ("Baud " .. BAUDS[baud_i]))
     local b = { "b_open", "b_baud" }
@@ -642,7 +642,7 @@ function on_resize(width, height)
   W.split.left:hide(c)
   W.navhint:hide(not c or width < 560)
   show(cur, true)
-  if entering and width < 560 then status("Ctrl+Up/Down switches the bus") end
+  if entering and width < 560 then status("") end
   if sec_now().kind == "i2c" then show_regs() end
 end
 
